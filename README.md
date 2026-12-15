@@ -18,16 +18,28 @@ Intégration non officielle qui importe la consommation d'eau de l'espace client
 
 ## Installation
 
-### Via HACS (recommandé : mises à jour automatiques)
+### Via le Marketplace (recommandé : mises à jour automatiques)
 
-[![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Zorback33&repository=ha-sogedo&category=integration)
+Depuis Home Assistant 2026.11, le **Marketplace** intégré remplace HACS.
+
+[![Ouvrir dans le Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Zorback33&repository=ha-sogedo&category=integration)
 
 Ou à la main :
 
-1. HACS → menu ⋮ → **Dépôts personnalisés** → `https://github.com/Zorback33/ha-sogedo`, type **Intégration**.
-2. Installer **Sogedo**, puis redémarrer Home Assistant.
+1. **Paramètres → Marketplace** (accepter l'avertissement la première fois).
+2. En haut à droite : **Add from link** → `Zorback33/ha-sogedo` → **Add**.
+   Le Marketplace demande de connecter GitHub (code à saisir sur github.com, accès en lecture seule).
+3. Ouvrir **Sogedo** dans la liste → **Install**, puis redémarrer Home Assistant
+   (une réparation le propose dans **Paramètres → Système → Réparations**).
 
 Les nouvelles versions apparaissent ensuite dans **Paramètres → Mises à jour**.
+
+### Via HACS (Home Assistant 2025.11 à 2026.10)
+
+HACS → menu ⋮ → **Dépôts personnalisés** → `https://github.com/Zorback33/ha-sogedo`,
+type **Intégration**, puis installer **Sogedo** et redémarrer.
+Lors du passage à Home Assistant 2026.11 ou plus, l'installation est reprise automatiquement
+par le Marketplace.
 
 ### Manuelle (sans mises à jour automatiques)
 
@@ -63,6 +75,6 @@ utiliser la **statistique** ci-dessus, datée au bon jour.
 
 Publier une version : passer `version` dans `custom_components/sogedo/manifest.json`
 (ex. `0.1.1`), pousser, puis créer une **Release** GitHub avec le tag `v0.1.1`.
-HACS la proposera alors en mise à jour.
+Le Marketplace (ou HACS) la proposera alors en mise à jour.
 
 Cette intégration n'est ni développée ni soutenue par Sogedo.
