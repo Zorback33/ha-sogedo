@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sogedo account",
+        "description": "Credentials for mon-compte.sogedo.fr (smart meter required).",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "subscription": {
+        "title": "Contract",
+        "description": "This account has several contracts: pick the one to track.",
+        "data": {
+          "subscription_id": "Contract"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sogedo re-authentication",
+        "description": "The password for {email} is no longer accepted. Enter the new one.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid email or password.",
+      "cannot_connect": "Cannot reach Sogedo.",
+      "no_subscription": "No contract found on this account.",
+      "unknown": "Unexpected error (see logs)."
+    },
+    "abort": {
+      "already_configured": "This contract is already configured.",
+      "reauth_successful": "Re-authentication successful."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "index": {
+        "name": "Meter index"
+      },
+      "last_day": {
+        "name": "Last day consumption"
+      },
+      "month": {
+        "name": "Month consumption"
+      },
+      "alerts": {
+        "name": "Alerts"
+      }
+    }
+  }
+}
