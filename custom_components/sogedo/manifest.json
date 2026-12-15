@@ -1,6 +1,9 @@
 {
   "domain": "sogedo",
   "name": "Sogedo",
+  "categories": [
+    "water.meters_leak_detection"
+  ],
   "codeowners": [
     "@Zorback33"
   ],
