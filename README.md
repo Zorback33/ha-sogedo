@@ -7,6 +7,8 @@ Intégration non officielle qui importe la consommation d'eau de l'espace client
 
 > Nécessite un **compteur télérelevé** (l'espace client affiche « Vous disposez d'un compteur TÉLÉRELEVÉ »).
 
+![Consommation d'eau Sogedo dans le tableau Énergie de Home Assistant](docs/images/energie-eau.webp)
+
 ## Fonctionnement
 
 - Connexion avec l'e-mail et le mot de passe de l'espace client (Azure AD B2C, sans navigateur).
