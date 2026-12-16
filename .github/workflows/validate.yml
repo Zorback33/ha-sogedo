@@ -15,8 +15,6 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # Pas d'icône dans home-assistant/brands pour l'instant
-          ignore: brands
 
   hassfest:
     name: Hassfest (Home Assistant)

@@ -18,6 +18,7 @@ Intégration non officielle qui importe la consommation d'eau de l'espace client
   les totaux restent exacts.
 - Un changement de compteur (index qui repart de zéro) est géré.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Via le Marketplace (recommandé : mises à jour automatiques)
@@ -47,6 +48,7 @@ par le Marketplace.
 
 Copier le dossier `custom_components/sogedo` dans le dossier `config/custom_components/`
 de Home Assistant, puis redémarrer.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
