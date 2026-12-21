@@ -1,1 +1,4 @@
 pytest-homeassistant-custom-component
+# habluetooth 10 (20/12/2026) a renommé recover_adapter, que l'outil de test
+# patche encore : à retirer quand pytest-homeassistant-custom-component suivra.
+habluetooth<10
