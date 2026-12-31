@@ -12,7 +12,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.util import dt as dt_util
 
-from custom_components.sogedo.api import SogedoAuthError
+from custom_components.sogedo.api import SogedoApiError, SogedoAuthError
 from custom_components.sogedo.const import (
     CONF_CONTRACT_NUMBER,
     CONF_METER_SERIAL,
@@ -83,6 +83,16 @@ async def test_auth_failure_starts_reauth(recorder_mock, hass, mock_client):
     assert entry.state is ConfigEntryState.SETUP_ERROR
     flows = hass.config_entries.flow.async_progress()
     assert any(f["context"]["source"] == "reauth" for f in flows)
+
+
+async def test_outage_retries_without_reauth(recorder_mock, hass, mock_client):
+    mock_client.get_all_daily.side_effect = SogedoApiError("HTTP 503")
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert not hass.config_entries.flow.async_progress()
 
 
 async def test_reauth_updates_password(recorder_mock, hass, mock_client):

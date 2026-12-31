@@ -19,6 +19,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import aiohttp
+from multidict import CIMultiDictProxy
 
 LOGIN_BASE = "https://login.mon-compte.sogedo.fr"
 TENANT = "aelb2cprod.onmicrosoft.com"
@@ -44,11 +45,11 @@ class SogedoError(Exception):
 
 
 class SogedoAuthError(SogedoError):
-    """Identifiants refusés ou flux de connexion inattendu."""
+    """Identifiants ou refresh token réellement refusés par Sogedo."""
 
 
 class SogedoApiError(SogedoError):
-    """Réponse inattendue de l'API."""
+    """Sogedo injoignable ou réponse inattendue : à réessayer plus tard."""
 
 
 @dataclass
@@ -58,6 +59,35 @@ class DailyReading:
     day: date
     index_m3: float | None  # index réel du compteur, None si pas de relevé ce jour-là
     consumption_l: int  # conso du jour en litres (lissée par Sogedo si pas de relevé)
+
+
+@dataclass
+class _Response:
+    """Réponse HTTP entièrement lue."""
+
+    status: int
+    headers: CIMultiDictProxy[str]
+    text: str
+
+    def json(self, what: str) -> Any:
+        try:
+            return json.loads(self.text)
+        except ValueError as err:
+            raise SogedoApiError(f"{what} : réponse non JSON (HTTP {self.status})") from err
+
+
+async def _request(
+    session: aiohttp.ClientSession, method: str, url: str, what: str, **kwargs: Any
+) -> _Response:
+    """Requête HTTP ; une panne (réseau, délai, 429, 5xx) lève SogedoApiError."""
+    try:
+        async with session.request(method, url, **kwargs) as resp:
+            result = _Response(resp.status, resp.headers, await resp.text(errors="replace"))
+    except (aiohttp.ClientError, TimeoutError) as err:
+        raise SogedoApiError(f"{what} : {type(err).__name__} {err}".rstrip()) from err
+    if result.status == 429 or result.status >= 500:
+        raise SogedoApiError(f"{what} : HTTP {result.status}")
+    return result
 
 
 def _pkce_pair() -> tuple[str, str]:
@@ -98,7 +128,11 @@ class SogedoClient:
     # ------------------------------------------------------------------ auth
 
     async def login(self) -> None:
-        """Connexion complète avec e-mail + mot de passe."""
+        """Connexion complète avec e-mail + mot de passe.
+
+        SogedoAuthError uniquement si Sogedo refuse les identifiants ; tout autre
+        échec (panne, maintenance, page inattendue) lève SogedoApiError.
+        """
         verifier, challenge = _pkce_pair()
         state = secrets.token_urlsafe(16)
 
@@ -108,7 +142,7 @@ class SogedoClient:
         # main, dans une session dédiée sans cookie jar.
         cookies: dict[str, str] = {}
 
-        def store(resp: aiohttp.ClientResponse) -> None:
+        def store(resp: _Response) -> None:
             for raw in resp.headers.getall("Set-Cookie", []):
                 name, _, rest = raw.partition("=")
                 cookies[name.strip()] = rest.split(";", 1)[0]
@@ -141,20 +175,24 @@ class SogedoClient:
                 "nonce": secrets.token_urlsafe(16),
             }
             authorize_url = f"{_POLICY_BASE}/oauth2/v2.0/authorize?{urlencode(params)}"
-            async with login_session.get(authorize_url, headers=headers()) as resp:
-                html = await resp.text()
-                store(resp)
-                if resp.status != 200:
-                    raise SogedoAuthError(f"Page de connexion : HTTP {resp.status}")
-            csrf = re.search(r'"csrf":"([^"]+)"', html)
-            trans_id = re.search(r'"transId":"([^"]+)"', html)
+            resp = await _request(
+                login_session, "GET", authorize_url, "Page de connexion", headers=headers()
+            )
+            store(resp)
+            if resp.status != 200:
+                raise SogedoApiError(f"Page de connexion : HTTP {resp.status}")
+            csrf = re.search(r'"csrf":"([^"]+)"', resp.text)
+            trans_id = re.search(r'"transId":"([^"]+)"', resp.text)
             if not csrf or not trans_id:
-                raise SogedoAuthError("csrf/transId introuvables dans la page de connexion")
+                raise SogedoApiError("csrf/transId introuvables dans la page de connexion")
             csrf_token, tx = csrf.group(1), trans_id.group(1)
 
             # 2. Envoi des identifiants
-            async with login_session.post(
+            resp = await _request(
+                login_session,
+                "POST",
                 f"{_POLICY_BASE}/SelfAsserted",
+                "Envoi des identifiants",
                 params={"tx": tx, "p": POLICY},
                 data={
                     "request_type": "RESPONSE",
@@ -169,38 +207,38 @@ class SogedoClient:
                         "Referer": authorize_url,
                     }
                 ),
-            ) as resp:
-                body = await resp.text()
-                store(resp)
-            try:
-                result = json.loads(body)
-            except ValueError as err:
-                detail = re.search(r'"Detail":"([^"]*)"', body)
-                raise SogedoAuthError(
-                    f"Réponse de connexion inattendue (HTTP {resp.status})"
-                    + (f" : {detail.group(1)}" if detail else "")
-                ) from err
-            if str(result.get("status")) != "200":
-                raise SogedoAuthError(f"Connexion refusée : {result.get('message', result)}")
+            )
+            store(resp)
+            # B2C répond en HTTP 200 avec le vrai statut dans le JSON :
+            # {"status": "400", "message": "..."} quand les identifiants sont refusés
+            result = resp.json("Envoi des identifiants")
+            status = str(result.get("status")) if isinstance(result, dict) else ""
+            if status == "400":
+                raise SogedoAuthError(f"Connexion refusée : {result.get('message', '')}")
+            if status != "200":
+                raise SogedoApiError(f"Envoi des identifiants : statut inattendu {status!r}")
 
             # 3. Confirmation -> redirection vers /auth?code=...
-            async with login_session.get(
+            resp = await _request(
+                login_session,
+                "GET",
                 f"{_POLICY_BASE}/api/CombinedSigninAndSignup/confirmed",
+                "Confirmation de connexion",
                 params={"rememberMe": "false", "csrf_token": csrf_token, "tx": tx, "p": POLICY},
                 headers=headers(Referer=authorize_url),
                 allow_redirects=False,
-            ) as resp:
-                location = resp.headers.get("Location", "")
-        parts = urlsplit(location)
+            )
+        # Les identifiants sont acceptés : un échec à partir d'ici n'est pas de leur fait
+        parts = urlsplit(resp.headers.get("Location", ""))
         qs = parse_qs(parts.query) or parse_qs(parts.fragment)
         if "error" in qs:
-            raise SogedoAuthError(
+            raise SogedoApiError(
                 f"{qs['error'][0]} : {qs.get('error_description', [''])[0]}"
             )
         if "code" not in qs:
-            raise SogedoAuthError(f"Pas de code d'autorisation (HTTP {resp.status})")
+            raise SogedoApiError(f"Pas de code d'autorisation (HTTP {resp.status})")
         if qs.get("state", [None])[0] != state:
-            raise SogedoAuthError("state OAuth inattendu")
+            raise SogedoApiError("state OAuth inattendu")
 
         # 4. Échange du code contre les jetons
         await self._token_request(
@@ -221,18 +259,27 @@ class SogedoClient:
         )
 
     async def _token_request(self, data: dict[str, str]) -> None:
-        async with self._session.post(
+        resp = await _request(
+            self._session,
+            "POST",
             f"{_POLICY_BASE}/oauth2/v2.0/token",
+            "Demande de jeton",
             data={"client_id": CLIENT_ID, "scope": SCOPE, **data},
             # Client de type SPA : B2C exige un en-tête Origin
             headers={"User-Agent": _USER_AGENT, "Origin": SITE},
-        ) as resp:
-            payload = await resp.json(content_type=None)
-            if resp.status != 200 or "access_token" not in payload:
-                raise SogedoAuthError(
-                    f"Jeton refusé (HTTP {resp.status}) : "
-                    f"{payload.get('error')} {payload.get('error_description', '')[:200]}"
-                )
+        )
+        payload = resp.json("Demande de jeton")
+        if not isinstance(payload, dict):
+            raise SogedoApiError(f"Demande de jeton : réponse inattendue (HTTP {resp.status})")
+        if resp.status != 200 or "access_token" not in payload:
+            message = (
+                f"Jeton refusé (HTTP {resp.status}) : "
+                f"{payload.get('error')} {str(payload.get('error_description', ''))[:200]}"
+            )
+            # Refresh token expiré ou révoqué : _ensure_token refait une connexion complète
+            if data["grant_type"] == "refresh_token" and "error" in payload:
+                raise SogedoAuthError(message)
+            raise SogedoApiError(message)
         self._access_token = payload["access_token"]
         self._refresh_token = payload.get("refresh_token", self._refresh_token)
         self._expires_at = time.time() + int(payload.get("expires_in", 3600))
@@ -254,22 +301,25 @@ class SogedoClient:
     async def _get(self, path: str, params: dict[str, str] | None = None) -> Any:
         await self._ensure_token()
         for attempt in range(2):
-            async with self._session.get(
+            resp = await _request(
+                self._session,
+                "GET",
                 f"{API_BASE}{path}",
+                f"GET {path}",
                 params=params,
                 headers={
                     "Authorization": f"Bearer {self._access_token}",
                     "Accept": "application/json",
                     "User-Agent": _USER_AGENT,
                 },
-            ) as resp:
-                if resp.status == 401 and attempt == 0:
-                    self._access_token = None
-                    await self._ensure_token()
-                    continue
-                if resp.status != 200:
-                    raise SogedoApiError(f"GET {path} : HTTP {resp.status}")
-                return await resp.json(content_type=None)
+            )
+            if resp.status == 401 and attempt == 0:
+                self._access_token = None
+                await self._ensure_token()
+                continue
+            if resp.status != 200:
+                raise SogedoApiError(f"GET {path} : HTTP {resp.status}")
+            return resp.json(f"GET {path}")
         raise SogedoApiError(f"GET {path} : non autorisé")
 
     async def get_contact_id(self) -> str:
