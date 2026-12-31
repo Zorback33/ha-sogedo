@@ -23,24 +23,22 @@ Intégration non officielle qui importe la consommation d'eau de l'espace client
 
 ### Via le Marketplace (recommandé : mises à jour automatiques)
 
-Depuis Home Assistant 2026.11, le **Marketplace** intégré remplace HACS.
-
-[![Ouvrir dans le Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Zorback33&repository=ha-sogedo&category=integration)
-
-Ou à la main :
+Sogedo est dans le catalogue du **Marketplace**, intégré à Home Assistant depuis la version 2026.11 :
 
 1. **Paramètres → Marketplace** (accepter l'avertissement la première fois).
-2. En haut à droite : **Add from link** → `Zorback33/ha-sogedo` → **Add**.
-   Le Marketplace demande de connecter GitHub (code à saisir sur github.com, accès en lecture seule).
-3. Ouvrir **Sogedo** dans la liste → **Install**, puis redémarrer Home Assistant
-   (une réparation le propose dans **Paramètres → Système → Réparations**).
+2. Rechercher **Sogedo**, l'ouvrir et cliquer sur **Installer**.
+3. Redémarrer Home Assistant (une réparation le propose dans
+   **Paramètres → Système → Réparations**).
+
+Ou directement avec ce bouton :
+
+[![Ouvrir dans le Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Zorback33&repository=ha-sogedo&category=integration)
 
 Les nouvelles versions apparaissent ensuite dans **Paramètres → Mises à jour**.
 
 ### Via HACS (Home Assistant 2025.11 à 2026.10)
 
-HACS → menu ⋮ → **Dépôts personnalisés** → `https://github.com/Zorback33/ha-sogedo`,
-type **Intégration**, puis installer **Sogedo** et redémarrer.
+Dans HACS, rechercher **Sogedo**, l'installer, puis redémarrer Home Assistant.
 Lors du passage à Home Assistant 2026.11 ou plus, l'installation est reprise automatiquement
 par le Marketplace.
 
